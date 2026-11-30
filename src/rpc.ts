@@ -12,6 +12,10 @@ export const LastRun = Schema.Struct({
   error: Schema.optional(Schema.String),
 })
 
+// "off" is never stored: jobs without the field don't archive, so jobs from opencode-scheduler keep their behavior.
+export const AutoArchive = Schema.Literals(["off", "success", "always"])
+export type AutoArchive = typeof AutoArchive.Type
+
 export const JobView = Schema.Struct({
   scopeId: Schema.String,
   slug: Schema.String,
@@ -23,6 +27,7 @@ export const JobView = Schema.Struct({
   prompt: Schema.String,
   title: Schema.optional(Schema.String),
   timeoutSeconds: Schema.optional(Schema.Number),
+  autoArchive: AutoArchive,
   createdAt: Schema.optional(Schema.String),
   updatedAt: Schema.optional(Schema.String),
   paused: Schema.Boolean,
@@ -52,6 +57,7 @@ export const CreateInput = Schema.Struct({
   prompt: Schema.String,
   title: Schema.optional(Schema.String),
   timeoutSeconds: Schema.optional(Schema.Number),
+  autoArchive: Schema.optional(AutoArchive),
 })
 export type CreateInput = typeof CreateInput.Type
 
@@ -64,6 +70,7 @@ export const UpdateInput = Schema.Struct({
   prompt: Schema.optional(Schema.String),
   title: Schema.optional(Schema.String),
   timeoutSeconds: Schema.optional(Schema.Number),
+  autoArchive: Schema.optional(AutoArchive),
 })
 export type UpdateInput = typeof UpdateInput.Type
 

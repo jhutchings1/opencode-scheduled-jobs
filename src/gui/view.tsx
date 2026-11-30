@@ -1,7 +1,7 @@
 import { createMemo, createResource, createSignal, For, Match, Show, Switch } from "solid-js"
 import { usePlugin } from "@opencode/plugin/gui"
 import * as Cron from "../cron.ts"
-import type { JobView } from "../rpc.ts"
+import type { AutoArchive, JobView } from "../rpc.ts"
 import type { definition } from "./definition.ts"
 import { errorMessage, type JobsState } from "./state.ts"
 
@@ -312,6 +312,8 @@ function JobDetail(props: { state: JobsState; target: Ref; onBack: () => void; o
               </dd>
               <dt>{ctx.t("detail.timeout")}</dt>
               <dd>{current().timeoutSeconds ? `${current().timeoutSeconds}s` : ctx.t("detail.timeout.none")}</dd>
+              <dt>{ctx.t("detail.autoArchive")}</dt>
+              <dd>{ctx.t(`autoArchive.${current().autoArchive}`)}</dd>
             </dl>
             <h3 class="sj-subheading">{ctx.t("detail.prompt")}</h3>
             <pre class="sj-pre">{current().prompt}</pre>
@@ -402,6 +404,7 @@ function JobForm(props: { state: JobsState; target?: Ref; defaultWorkdir: () => 
   const [weekday, setWeekday] = createSignal(parsed.weekday)
   const [custom, setCustom] = createSignal(initial?.schedule ?? "0 9 * * 1-5")
   const [timeout, setTimeoutSeconds] = createSignal(String(initial?.timeoutSeconds ?? 0))
+  const [autoArchive, setAutoArchive] = createSignal<AutoArchive>(initial?.autoArchive ?? "off")
   const [saving, setSaving] = createSignal(false)
   const [error, setError] = createSignal<string>()
 
@@ -429,6 +432,7 @@ function JobForm(props: { state: JobsState; target?: Ref; defaultWorkdir: () => 
         prompt: prompt(),
         title: title(),
         timeoutSeconds: timeoutValue(),
+        autoArchive: autoArchive(),
       }
       const { job } = props.target
         ? await props.state.rpc().update({ ...props.target, ...fields })
@@ -522,6 +526,15 @@ function JobForm(props: { state: JobsState; target?: Ref; defaultWorkdir: () => 
           {ctx.t("form.timeout")}
           <input class="sj-input" type="number" min="0" step="1" value={timeout()} onInput={(event) => setTimeoutSeconds(event.currentTarget.value)} />
         </label>
+        <label class="sj-label">
+          {ctx.t("form.autoArchive")}
+          <select class="sj-select" value={autoArchive()} onChange={(event) => setAutoArchive(toAutoArchive(event.currentTarget.value))}>
+            <option value="off">{ctx.t("autoArchive.off")}</option>
+            <option value="success">{ctx.t("autoArchive.success")}</option>
+            <option value="always">{ctx.t("autoArchive.always")}</option>
+          </select>
+          <span class="sj-muted">{ctx.t("form.autoArchive.hint")}</span>
+        </label>
         <Show when={error()}>{(message) => <p class="sj-error">{message()}</p>}</Show>
         <div class="sj-actions">
           <ctx.ui.Button variant="ghost" onClick={() => props.onDone(props.target)}>
@@ -538,4 +551,8 @@ function JobForm(props: { state: JobsState; target?: Ref; defaultWorkdir: () => 
 
 function toPreset(value: string): Preset {
   return value === "hourly" || value === "daily" || value === "weekdays" || value === "weekly" ? value : "custom"
+}
+
+function toAutoArchive(value: string): AutoArchive {
+  return value === "success" || value === "always" ? value : "off"
 }

@@ -2,7 +2,7 @@
 import { existsSync, statSync } from "node:fs"
 import * as Cron from "./cron.ts"
 import * as Launchd from "./launchd.ts"
-import type { CreateInput, ErrorType, JobView, RunView, UpdateInput } from "./rpc.ts"
+import type { AutoArchive, CreateInput, ErrorType, JobView, RunView, UpdateInput } from "./rpc.ts"
 import * as Store from "./store.ts"
 import type { Job, JobEntry, RunSpec } from "./store.ts"
 
@@ -55,8 +55,19 @@ export function buildInvocation(run: RunSpec, command: string) {
   return { command, args }
 }
 
-function promptOf(job: Job) {
+export function promptOf(job: Job) {
   return job.run?.prompt ?? job.prompt ?? ""
+}
+
+// Job files are hand-editable, so anything other than a known mode means off.
+export function autoArchiveOf(job: Job): AutoArchive {
+  return job.autoArchive === "success" || job.autoArchive === "always" ? job.autoArchive : "off"
+}
+
+function applyAutoArchive(job: Job, mode: AutoArchive | undefined) {
+  if (mode === undefined) return
+  if (mode === "off") delete job.autoArchive
+  else job.autoArchive = mode
 }
 
 async function view(entry: JobEntry, at = new Date()): Promise<JobView> {
@@ -70,6 +81,7 @@ async function view(entry: JobEntry, at = new Date()): Promise<JobView> {
       schedule: "",
       workdir: "",
       prompt: "",
+      autoArchive: "off",
       paused: false,
       running: false,
       stuck: false,
@@ -102,6 +114,7 @@ async function view(entry: JobEntry, at = new Date()): Promise<JobView> {
     prompt: promptOf(job),
     title: job.run?.title,
     timeoutSeconds: job.timeoutSeconds,
+    autoArchive: autoArchiveOf(job),
     createdAt: job.createdAt,
     updatedAt: job.updatedAt,
     paused,
@@ -191,6 +204,7 @@ export async function create(input: CreateInput): Promise<JobView> {
     createdAt: now(),
     invocation: buildInvocation(run, Launchd.findOpencode()),
   }
+  applyAutoArchive(job, input.autoArchive)
   await Launchd.ensureSupervisor()
   await Store.ensureScopeDirs(scopeId)
   await Store.writeJob(job)
@@ -236,6 +250,7 @@ export async function update(input: UpdateInput): Promise<JobView> {
     if (input.timeoutSeconds > 0) job.timeoutSeconds = input.timeoutSeconds
     else delete job.timeoutSeconds
   }
+  applyAutoArchive(job, input.autoArchive)
 
   const reschedule = job.schedule !== previous.schedule || job.workdir !== previous.workdir
   await Store.writeJob(job)

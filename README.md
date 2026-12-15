@@ -58,6 +58,10 @@ The agent calls `schedule_job` with a cron expression, the working directory and
 
 Each run starts `opencode run` in the job's working directory with your normal configuration. Runs are non-interactive: questions are denied, so write prompts that can finish on their own.
 
+Every run creates a session, which lands in the sidebar's Unread list. To cut the noise, set **Auto-archive run sessions** on the job: **Successful runs only** archives runs that succeed and leaves failures visible, and **Every run** archives them all. It's off by default. Archived sessions can be restored from the archive.
+
+Auto-archive only works while OpenCode's background service has the plugin loaded. The plugin spots a run's session by its prompt, in the job's working directory, while the job's run lock is held. A session you start by hand with the same prompt in the same directory while the job runs is archived too.
+
 ## How it works
 
 Each job is a JSON file plus a launchd agent:

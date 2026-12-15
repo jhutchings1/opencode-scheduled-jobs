@@ -1,6 +1,7 @@
 import { watch, type FSWatcher } from "node:fs"
 import { mkdir } from "node:fs/promises"
 import { Plugin } from "@opencode/plugin"
+import { registerAutoArchive } from "./archive.ts"
 import * as Jobs from "./jobs.ts"
 import { ScheduledJobs } from "./rpc.ts"
 import { paths } from "./store.ts"
@@ -80,10 +81,12 @@ export default Plugin.define({
     await startWatcher().catch((error: unknown) => console.error("[scheduled-jobs] could not watch jobs", error))
 
     const tools = await registerTools(ctx)
+    const autoArchive = await registerAutoArchive(ctx)
 
     return async () => {
       emitters.splice(emitters.indexOf(emit), 1)
       stopWatcherIfUnused()
+      await autoArchive.dispose()
       await tools.dispose()
       await registration.dispose()
     }

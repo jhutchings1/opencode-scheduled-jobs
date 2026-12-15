@@ -45,7 +45,9 @@ export async function registerTools(ctx: Context) {
       name: "schedule_job",
       description:
         "Schedule a recurring OpenCode prompt with launchd. `schedule` is a 5-field cron expression in local time. " +
-        "`workdir` is where `opencode run` executes. Don't put secrets in the prompt: it is stored in plain text.",
+        "`workdir` is where `opencode run` executes. `autoArchive` archives each run's session when it finishes: " +
+        '"success" for successful runs only, "always" for every run, "off" (default) to keep them. ' +
+        "Don't put secrets in the prompt: it is stored in plain text.",
       input: CreateInput,
       execute: (input) =>
         respond(async () => {
@@ -80,6 +82,7 @@ export async function registerTools(ctx: Context) {
             `Workdir: ${job.workdir}`,
             `Prompt: ${job.prompt}`,
             job.timeoutSeconds ? `Timeout: ${job.timeoutSeconds}s` : "Timeout: none",
+            `Auto-archive: ${job.autoArchive}`,
             "Recent runs:",
             ...runs.slice(0, 5).map((run) => `  ${run.startedAt} ${run.status} exit=${run.exitCode ?? "?"} ${Math.round(run.durationMs / 1000)}s`),
             `Log (${logPath}, last 50 lines):`,
@@ -90,7 +93,7 @@ export async function registerTools(ctx: Context) {
 
     editor.add({
       name: "update_job",
-      description: "Update a scheduled job's name, schedule, prompt, title, workdir or timeout. Fails while the job is running.",
+      description: "Update a scheduled job's name, schedule, prompt, title, workdir, timeout or autoArchive. Fails while the job is running.",
       input: Schema.Struct({ ...UpdateInput.fields, scopeId: Schema.optional(Schema.String) }),
       execute: (input) =>
         respond(async () => {

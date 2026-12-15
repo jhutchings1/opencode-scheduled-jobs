@@ -33,6 +33,7 @@ export interface Job {
   run?: RunSpec
   invocation?: { command: string; args: string[] }
   timeoutSeconds?: number
+  autoArchive?: "success" | "always"
   paused?: boolean
   createdAt?: string
   updatedAt?: string

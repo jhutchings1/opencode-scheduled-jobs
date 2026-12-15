@@ -4,6 +4,7 @@ import { spawn } from "node:child_process"
 import { chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
+import { findScheduledRun, isJobPrompt, shouldArchive } from "../src/archive.ts"
 import * as Jobs from "../src/jobs.ts"
 import { paths, readJob, readRuns } from "../src/store.ts"
 
@@ -190,4 +191,47 @@ describe("stop", () => {
     expect(existsSync(paths.lock(scopeId, "stopper"))).toBe(false)
     expect(await readJob(scopeId, "stopper")).toMatchObject({ lastRunStatus: "failed", lastRunError: "stopped" })
   }, 30_000)
+})
+
+describe("auto-archive", () => {
+  let scopeId = ""
+
+  beforeAll(async () => {
+    scopeId = (await Jobs.create({ ...input, name: "Archiver", prompt: "Tidy the inbox", autoArchive: "success" })).scopeId
+  })
+
+  test("create stores the mode and update clears it with off", async () => {
+    expect((await readJob(scopeId, "archiver"))?.autoArchive).toBe("success")
+    const job = await Jobs.update({ scopeId, slug: "archiver", autoArchive: "off" })
+    expect(job.autoArchive).toBe("off")
+    expect(await readJob(scopeId, "archiver")).not.toHaveProperty("autoArchive")
+    await Jobs.update({ scopeId, slug: "archiver", autoArchive: "always" })
+    expect((await Jobs.get(scopeId, "archiver")).job.autoArchive).toBe("always")
+  })
+
+  test("matches a session only while the job runs, by workdir and exact prompt", async () => {
+    expect(await findScheduledRun(workdir, "Tidy the inbox")).toBeUndefined()
+    writeFileSync(paths.lock(scopeId, "archiver"), JSON.stringify({ pid: process.pid, startedAt: new Date().toISOString() }))
+    expect(await findScheduledRun(workdir, "Tidy the inbox")).toBe("always")
+    expect(await findScheduledRun(workdir, "Tidy the inbox, then the desk")).toBeUndefined()
+    expect(await findScheduledRun(join(home, "elsewhere"), "Tidy the inbox")).toBeUndefined()
+    // Edits are refused while running, so turn it off on disk.
+    writeFileSync(paths.job(scopeId, "archiver"), JSON.stringify({ ...(await readJob(scopeId, "archiver")), autoArchive: undefined }))
+    expect(await findScheduledRun(workdir, "Tidy the inbox")).toBeUndefined()
+  })
+
+  test("recognizes the prompt as opencode run delivers it", () => {
+    expect(isJobPrompt("Tidy the inbox", "Tidy the inbox")).toBe(true)
+    expect(isJobPrompt('"Tidy the inbox" "Tidy the inbox"', "Tidy the inbox")).toBe(true)
+    expect(isJobPrompt('"Say \\"hi\\" now"', 'Say "hi" now')).toBe(true)
+    expect(isJobPrompt("Tidy", "Tidy the inbox")).toBe(false)
+    expect(isJobPrompt("", "")).toBe(false)
+  })
+
+  test("success mode keeps failed and interrupted runs", () => {
+    expect(shouldArchive("success", "session.execution.succeeded")).toBe(true)
+    expect(shouldArchive("success", "session.execution.failed")).toBe(false)
+    expect(shouldArchive("success", "session.execution.interrupted")).toBe(false)
+    expect(shouldArchive("always", "session.execution.failed")).toBe(true)
+  })
 })
